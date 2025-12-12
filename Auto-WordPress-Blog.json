@@ -1,0 +1,179 @@
+{
+  "name": "Auto WordPress Blog Poster",
+  "nodes": [
+    {
+      "id": "CronTrigger",
+      "name": "Every 3 Days",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [260, 320],
+      "parameters": {
+        "triggerTimes": {
+          "item": [{
+            "mode": "cron",
+            "cronExpression": "0 10 */3 * *"
+          }]
+        }
+      }
+    },
+    {
+      "id": "TopicSelector",
+      "name": "Pick Random Topic",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [540, 320],
+      "parameters": {
+        "functionCode": "const topics = [\n  \"Artificial Intelligence\",\n  \"Cloud Computing\",\n  \"Cybersecurity\",\n  \"DevOps Trends\",\n  \"JavaScript Tips\",\n  \"Software Architecture\",\n  \"Web Performance Optimization\"\n];\n\nreturn [{ json: { topic: topics[Math.floor(Math.random() * topics.length)] }}];"
+      }
+    },
+    {
+      "id": "BlogGenerator",
+      "name": "Generate Blog (OpenRouter)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [810, 320],
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "headers": {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer YOUR_OPENROUTER_KEY"
+        },
+        "jsonParameters": true,
+        "body": {
+          "model": "gpt-4o-mini",
+          "messages": [
+            {
+              "role": "system",
+              "content": "Write a high-quality technical blog article."
+            },
+            {
+              "role": "user",
+              "content": "Write a full blog article on the topic: {{$json.topic}}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ExtractBlogContent",
+      "name": "Extract Blog Text",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [1080, 320],
+      "parameters": {
+        "functionCode": "return [{ json: { content: $json.choices[0].message.content }}];"
+      }
+    },
+    {
+      "id": "UnsplashImage",
+      "name": "Fetch Unsplash Image",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [1080, 540],
+      "parameters": {
+        "method": "GET",
+        "url": "https://source.unsplash.com/random/1600x900/?technology,ai,software",
+        "responseFormat": "file"
+      }
+    },
+    {
+      "id": "UploadToWP",
+      "name": "Upload Image to WP Media",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [1350, 540],
+      "parameters": {
+        "method": "POST",
+        "url": "https://www.appoverride.com/wp-json/wp/v2/media",
+        "authentication": "basicAuth",
+        "jsonParameters": false,
+        "sendBinaryData": true,
+        "binaryPropertyName": "data",
+        "headerParameters": {
+          "Content-Disposition": "attachment; filename=feature.jpg"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "basicAuth": {
+          "user": "appoverride101",
+          "password": "irK4 W7zb ukYu e2i5 5qcG LRmh"
+        }
+      }
+    },
+    {
+      "id": "MergeContentImage",
+      "name": "Combine Blog + Featured Image",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [1350, 320],
+      "parameters": {
+        "functionCode": "return [{\n  json: {\n    content: `<img src=\"${$json.url}\" alt=\"blog-image\" /><br><br>` + $items(\"ExtractBlogContent\")[0].json.content,\n    media_id: $json.id\n  }\n}];"
+      }
+    },
+    {
+      "id": "PublishToWP",
+      "name": "Publish WP Post",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [1620, 320],
+      "parameters": {
+        "method": "POST",
+        "url": "https://www.appoverride.com/wp-json/wp/v2/posts",
+        "authentication": "basicAuth",
+        "jsonParameters": true,
+        "body": {
+          "title": "Auto Blog Post - {{$json.media_id}}",
+          "content": "{{$json.content}}",
+          "status": "publish",
+          "categories": [1],
+          "featured_media": "{{$json.media_id}}"
+        }
+      },
+      "credentials": {
+        "basicAuth": {
+          "user": "appoverride101",
+          "password": "irK4 W7zb ukYu e2i5 5qcG LRmh"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every 3 Days": {
+      "main": [
+        [{ "node": "Pick Random Topic", "type": "main", "index": 0 }]
+      ]
+    },
+    "Pick Random Topic": {
+      "main": [
+        [{ "node": "Generate Blog (OpenRouter)", "type": "main", "index": 0 }]
+      ]
+    },
+    "Generate Blog (OpenRouter)": {
+      "main": [
+        [{ "node": "Extract Blog Text", "type": "main", "index": 0 }]
+      ]
+    },
+    "Extract Blog Text": {
+      "main": [
+        [{ "node": "Combine Blog + Featured Image", "type": "main", "index": 0 }]
+      ]
+    },
+    "Fetch Unsplash Image": {
+      "main": [
+        [{ "node": "Upload Image to WP Media", "type": "main", "index": 0 }]
+      ]
+    },
+    "Upload Image to WP Media": {
+      "main": [
+        [{ "node": "Combine Blog + Featured Image", "type": "main", "index": 0 }]
+      ]
+    },
+    "Combine Blog + Featured Image": {
+      "main": [
+        [{ "node": "Publish WP Post", "type": "main", "index": 0 }]
+      ]
+    }
+  }
+}
